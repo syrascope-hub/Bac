@@ -1,0 +1,29 @@
+name: Build APK
+on: [push, workflow_dispatch]
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: "17" }
+      - uses: subosito/flutter-action@v2
+        with: { flutter-version: "3.24.5" }
+      - name: Prepare and build
+        run: |
+          Z=$(find . -maxdepth 2 -iname '*.zip' -not -path './.git/*' | head -1)
+          if [ -n "$Z" ]; then python3 -m zipfile -e "$Z" _unz; fi
+          P=$(find . -name pubspec.yaml -not -path './.git/*' -not -path '*/.*/*' | head -1)
+          [ -n "$P" ] || { echo "pubspec.yaml not found"; find . -not -path './.git/*' | head -50; exit 1; }
+          APP=$(dirname "$P")
+          echo "APP=$APP" >> "$GITHUB_ENV"
+          cd "$APP"
+          flutter create --platforms=android --project-name bac_camp --org com.asen .
+          rm -rf test
+          python3 tool/patch_android.py
+          flutter pub get
+          flutter build apk --release
+      - uses: actions/upload-artifact@v4
+        with:
+          name: bac-camp-apk
+          path: ${{ env.APP }}/build/app/outputs/flutter-apk/app-release.apk
